@@ -87,6 +87,15 @@
   .profile-btn{position:absolute;top:3px;right:3px;width:19px;height:19px;border-radius:6px;border:none;background:rgba(0,0,0,0.06);color:var(--ink-soft);font-size:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
   .absent-btn{position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:6px;border:1px solid var(--line);background:var(--paper-raised);color:var(--ink-soft);font-size:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;}
   .absent-btn.is-absent{background:var(--neg);border-color:var(--neg);color:#fff;}
+  .mat-row{display:flex;gap:5px;margin-top:1px;}
+  .mat-btn{position:relative;width:34px;height:30px;border-radius:7px;border:1px solid var(--line);background:var(--paper-raised);font-size:14px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .mat-btn.oubli{background:var(--neg);border-color:var(--neg);}
+  .mat-btn.oubli .mat-ico{opacity:0.55;filter:grayscale(1) brightness(2);}
+  .mat-btn.oubli::after{content:"";position:absolute;left:4px;right:4px;top:50%;height:2px;background:#fff;transform:rotate(-35deg);border-radius:1px;}
+  .mat-btn:disabled{opacity:0.35;cursor:default;}
+  .mat-btn{touch-action:manipulation;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;}
+  .mat-badge{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:var(--neg);color:#fff;font-size:10px;font-weight:800;line-height:16px;text-align:center;border:1.5px solid #fff;}
+  .mat-btn[data-fact="trousse_oubliee"].oubli::after{display:none;}
   .card.absent{opacity:0.45;}
   .card.absent .name{text-decoration:line-through;}
   .inactive-badge{position:absolute;top:6px;left:6px;font-size:9px;background:var(--neg);color:#fff;padding:2px 5px;border-radius:5px;font-weight:700;}
@@ -398,7 +407,7 @@
 
     <div class="drawer-section">
       <div class="section-title-row"><h3>EXPORT outil MetaVue</h3></div>
-      <p class="hint">Nom/prénom en clair, les 7 catégories observées, toujours sur une seule période (pour rester compatible avec l'outil anonymiseur).</p>
+      <p class="hint">Nom/prénom en clair, les 8 catégories observées, toujours sur une seule période (pour rester compatible avec l'outil anonymiseur).</p>
       <select id="metavuePeriodSelect" style="width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:13.5px;margin-bottom:8px;"></select>
       <button class="btn" id="btnExportMetavue">Exporter (XLS)</button>
     </div>
@@ -462,7 +471,7 @@
 <div class="modal-overlay" id="printModal">
   <div class="modal-box">
     <h3>Profils de la classe — que veux-tu inclure ?</h3>
-    <label class="modal-check"><input type="checkbox" id="printOptRadar" checked> Radar des 5 dimensions</label>
+    <label class="modal-check"><input type="checkbox" id="printOptRadar" checked> Radar des dimensions choisies</label>
     <label class="modal-check"><input type="checkbox" id="printOptFacts" checked> Liste des faits observés (historique détaillé)</label>
     <div class="modal-actions">
       <button class="btn" id="printModalCancel">Annuler</button>
@@ -563,8 +572,16 @@ var CATEGORIES = [
     {facts:[{id:"repond_si_sollicite", label:"Répond volontiers quand il/elle est sollicité(e)", v:75}]},
     {facts:[{id:"repond_si_insiste", label:"Ne répond que si insisté, réponses courtes ou hésitantes", v:50}]},
     {facts:[{id:"ne_participe_pas", label:"Ne participe pas, évite d'être sollicité(e)", v:25}]}
+  ]},
+  /* « Mon matériel » (critère n°3) : valeur implicite 100 % à chaque séance où l'élève est présent ;
+     seuls les oublis sont saisis (v = 100 − pénalité : cahier −50, trousse −25). Hors score de réussite et hors confiance. */
+  {id:"materiel", label:"Mon matériel", implicit:true, noScore:true, groups:[
+    {facts:[{id:"cahier_oublie", label:"Cahier oublié", v:50}]},
+    {facts:[{id:"trousse_oubliee", label:"Trousse / matériel oublié", v:75}]}
   ]}
 ];
+var SCORE_CATEGORIES = CATEGORIES.filter(function(c){ return !c.noScore; });
+function isScoredCat(id){ var c = CATEGORIES.find(function(x){return x.id===id;}); return !!c && !c.noScore; }
 function catById(id){ return CATEGORIES.find(function(c){return c.id===id;}); }
 function visibleRadarCategories(){
   var vis = CATEGORIES.filter(function(c){ return state.radarAxes[c.id]; });
@@ -594,14 +611,14 @@ var state = {
   absences: [],        // {sessionId, studentId}
   objectives: {},       // {studentId: {entree,difficulte,attention,ressources,finalisation}}
   progressionWindow: 3, // nombre de séances récentes pour la tendance glissante
-  radarAxes: {entree:true, difficulte:true, attention:true, ressources:true, finalisation:true, tutorat:false, participation:false},
+  radarAxes: {entree:true, difficulte:true, attention:true, ressources:true, finalisation:true, tutorat:false, participation:false, materiel:false},
   tabsConfig: {classe:true, suivi:true, objectifs:false, reussite:false},
   exportPeriodMode: "single", // "single" | "multi" — pour Profils PDF et Comparaison XLS
   exportPeriodKey: "annee",
   exportCustomStart: "", exportCustomEnd: "",
   printTeacher: "", printObsStart: "", printObsWeeks: "", printShowConfiance: true, // options d'impression des exports PDF
   metavuePeriodKey: "annee", // toujours une seule période, jamais "multi"
-  reussiteDisplayMode: "pct", // "pct" | "niveau" — affichage des 5 critères de réussite uniquement
+  reussiteDisplayMode: "pct", // "pct" | "niveau" — affichage des critères de réussite uniquement
   lastFullBackupMs: null,
   suiviSort: {key:"nom", dir:"asc"},
   sheet: null,         // {studentId, mode:'categories'|'facts', categoryId}
@@ -609,7 +626,7 @@ var state = {
 };
 
 /* ---------------- Persistance locale automatique (IndexedDB) ---------------- */
-var APP_VERSION="2026.11.24";
+var APP_VERSION="2026.12.07";
 var DB_NAME="classevue_db", DB_VERSION=1, STORE="kv";
 var dbPromise=null;
 function getDB(){
@@ -919,10 +936,10 @@ function toggleAbsence(studentId_, sessionId){
 function sessionCoverage(student){
   var sess = activeSession(student.classe);
   if(!sess) return {pct:0, active:false, categoriesFilled:0, sessionId:null};
-  var obs = studentObs(student.id, false).filter(function(o){ return o.ms>=sess.startedAt; });
+  var obs = studentObs(student.id, false).filter(function(o){ return o.ms>=sess.startedAt && isScoredCat(o.categorie); });
   var cats={}; obs.forEach(function(o){cats[o.categorie]=true;});
   var categoriesFilled = Object.keys(cats).length;
-  return {pct:Math.round(100*categoriesFilled/CATEGORIES.length), active:true, categoriesFilled:categoriesFilled, sessionId:sess.id};
+  return {pct:Math.round(100*categoriesFilled/SCORE_CATEGORIES.length), active:true, categoriesFilled:categoriesFilled, sessionId:sess.id};
 }
 function confidenceDetail(student, bounds){
   // Proportion des séances de cette fenêtre (hors absences) où au moins un fait a été enregistré pour cet élève.
@@ -933,7 +950,7 @@ function confidenceDetail(student, bounds){
   if(applicable.length===0) return {pct:0, withFacts:0, applicable:0, total:total, absent:absentCount};
   var withFacts = applicable.filter(function(s){
     var endBound = s.endedAt || Date.now();
-    return state.observations.some(function(o){ return o.studentId===student.id && o.ms>=s.startedAt && o.ms<=endBound; });
+    return state.observations.some(function(o){ return o.studentId===student.id && o.ms>=s.startedAt && o.ms<=endBound && isScoredCat(o.categorie); });
   });
   return {pct: Math.round(100*withFacts.length/applicable.length), withFacts: withFacts.length, applicable: applicable.length, total:total, absent:absentCount};
 }
@@ -946,7 +963,7 @@ var SUCCESS_THRESHOLD = 50;        // score de réussite considéré "bas"
 
 function successScoreForBounds(studentId_, bounds){
   var scores = dimensionScoresForBounds(studentId_, bounds);
-  var vals = CATEGORIES.map(function(c){return scores[c.id];}).filter(function(v){return v!==null && v!==undefined;});
+  var vals = SCORE_CATEGORIES.map(function(c){return scores[c.id];}).filter(function(v){return v!==null && v!==undefined;});
   if(vals.length===0) return null;
   return Math.round(vals.reduce(function(a,b){return a+b;},0)/vals.length);
 }
@@ -961,7 +978,8 @@ var REUSSITE_CRITERES = [
   {id:"autonomie", label:"Autonomie dans le travail", cats:["difficulte","ressources"]},
   {id:"tutorat", label:"Tutorat et coopération", cats:["tutorat"]},
   {id:"participation", label:"Participation", cats:["participation"]},
-  {id:"attention", label:"Gestion de l'attention", cats:["attention"]}
+  {id:"attention", label:"Gestion de l'attention", cats:["attention"]},
+  {id:"materiel", label:"Mon matériel", cats:["materiel"]}
 ];
 function colorForPct(pct){
   if(pct===null || pct===undefined) return {bg:"transparent", fg:"var(--ink-soft)"};
@@ -1007,7 +1025,7 @@ function progressionA(student){
 }
 function sessionScoreValue(studentId_, session){
   var endBound = session.endedAt || Date.now();
-  var vals = state.observations.filter(function(o){ return o.studentId===studentId_ && o.ms>=session.startedAt && o.ms<=endBound; })
+  var vals = state.observations.filter(function(o){ return o.studentId===studentId_ && o.ms>=session.startedAt && o.ms<=endBound && isScoredCat(o.categorie); })
     .map(function(o){ var f=factById(o.categorie,o.fait); return f?f.v:null; }).filter(function(v){return v!==null;});
   if(vals.length===0) return null;
   return vals.reduce(function(a,b){return a+b;},0)/vals.length;
@@ -1163,6 +1181,31 @@ function isFactSelectedThisSession(studentId_, categorie, factId){
   if(!sess) return false;
   return state.observations.some(function(o){ return o.studentId===studentId_ && o.categorie===categorie && o.fait===factId && o.ms>=sess.startedAt; });
 }
+// Nombre d'appuis « trousse » de la séance en cours pour cet élève (0 à 3)
+function trousseCrans(studentId_){
+  var s = state.students.find(function(x){return x.id===studentId_;});
+  if(!s) return 0;
+  var sess = activeSession(s.classe);
+  if(!sess) return 0;
+  return state.observations.filter(function(o){ return o.studentId===studentId_ && o.categorie==="materiel" && o.fait==="trousse_oubliee" && o.ms>=sess.startedAt; }).length;
+}
+// Un cran de plus (25 points) ; renvoie le nombre de crans après l'appui, sans dépasser le maximum
+function addTrousseCran(studentId_){
+  var s = state.students.find(function(x){return x.id===studentId_;});
+  if(!s) return 0;
+  ensureSession(s.classe);
+  if(trousseCrans(studentId_) < MATERIEL_MAX_CRANS) recordObservation(studentId_, "materiel", "trousse_oubliee");
+  return trousseCrans(studentId_);
+}
+// Appui long : efface tous les crans de la séance en cours
+function clearTrousse(studentId_){
+  var s = state.students.find(function(x){return x.id===studentId_;});
+  if(!s) return;
+  var sess = activeSession(s.classe);
+  if(!sess) return;
+  state.observations = state.observations.filter(function(o){ return !(o.studentId===studentId_ && o.categorie==="materiel" && o.fait==="trousse_oubliee" && o.ms>=sess.startedAt); });
+  persist();
+}
 function toggleObservation(studentId_, categorie, factId){
   var s = state.students.find(function(x){return x.id===studentId_;});
   if(!s) return false;
@@ -1218,18 +1261,39 @@ function studentObs(studentId_, periodFiltered){
 }
 function coverage(student){
   var allSessions = classSessionDates(student.classe);
-  var obs = studentObs(student.id, false);
+  var obs = studentObs(student.id, false).filter(function(o){ return isScoredCat(o.categorie); });
   var obsDates = {}; var cats = {};
   obs.forEach(function(o){ obsDates[o.dateISO]=true; cats[o.categorie]=true; });
   var sessionsObserved = Object.keys(obsDates).length;
   var categoriesFilled = Object.keys(cats).length;
-  var pct = Math.round(100*(categoriesFilled/CATEGORIES.length));
+  var pct = Math.round(100*(categoriesFilled/SCORE_CATEGORIES.length));
   return {pct:pct, sessionsObserved:sessionsObserved, totalSessions:Math.max(1,allSessions.length), categoriesFilled:categoriesFilled, lastDate: obs.length? obs.map(function(o){return o.dateISO;}).sort().slice(-1)[0] : null};
+}
+// Matériel : le cahier oublié retire 50 points ; la trousse (ou autre matériel) retire 25 points par appui, 3 appuis au maximum (plancher à 25 %).
+var MATERIEL_MAX_CRANS = 3;
+// « Mon matériel » : moyenne, sur les séances de la fenêtre où l'élève est présent, de 100 − pénalités des oublis saisis (plancher 25).
+function materielScoreForBounds(studentId_, bounds){
+  var st = state.students.find(function(x){return x.id===studentId_;});
+  if(!st) return null;
+  var c = catById("materiel");
+  var sessions = state.sessionLog.filter(function(ss){ return ss.classe===st.classe && ss.startedAt>=bounds[0] && ss.startedAt<=bounds[1] && !isAbsent(studentId_, ss.id); });
+  if(sessions.length===0) return null;
+  var mine = state.observations.filter(function(o){ return o.studentId===studentId_ && o.categorie==="materiel"; });
+  var total = 0;
+  sessions.forEach(function(ss){
+    var end = ss.endedAt || Date.now();
+    var inSess = mine.filter(function(o){ return o.ms>=ss.startedAt && o.ms<=end; });
+    var cahier = inSess.some(function(o){ return o.fait==="cahier_oublie"; });
+    var crans = Math.min(MATERIEL_MAX_CRANS, inSess.filter(function(o){ return o.fait==="trousse_oubliee"; }).length);
+    total += Math.max(25, 100 - (cahier?50:0) - 25*crans);
+  });
+  return total / sessions.length;
 }
 function dimensionScoresForBounds(studentId_, bounds){
   var obs = state.observations.filter(function(o){ return o.studentId===studentId_ && o.ms>=bounds[0] && o.ms<=bounds[1]; });
   var scores = {};
   CATEGORIES.forEach(function(c){
+    if(c.implicit){ scores[c.id] = materielScoreForBounds(studentId_, bounds); return; }
     var vals = obs.filter(function(o){return o.categorie===c.id;}).map(function(o){
       var f = factById(c.id, o.fait); return f? f.v : null;
     }).filter(function(v){return v!==null;});
@@ -1243,7 +1307,7 @@ function dimensionScores(studentId_, periodFiltered){
   return dimensionScoresForBounds(studentId_, periodFiltered ? periodBounds() : [0,Infinity]);
 }
 function monthlyEvolution(studentId_){
-  var obs = studentObs(studentId_, true);
+  var obs = studentObs(studentId_, true).filter(function(o){ return isScoredCat(o.categorie); });
   var byMonth = {};
   obs.forEach(function(o){
     var key = o.dateISO.slice(0,7);
@@ -1417,6 +1481,10 @@ function renderMain(){
   else if(state.view==="objectifs") renderObjectifsView(main);
   else renderReussiteView(main);
 }
+// Icône de trousse (dessin simple : corps arrondi, fermeture éclair, deux crayons qui dépassent)
+var CAHIER_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="5" y="2.5" width="16" height="19" rx="1.8" fill="#D8453B" stroke="#8E2A22" stroke-width="1.1"/><rect x="9" y="6" width="9" height="5.5" rx="0.8" fill="#FFFFFF" opacity="0.92"/><path d="M10.5 8 H16.5 M10.5 9.7 H15" stroke="#C9C9C9" stroke-width="0.7"/><g fill="none" stroke="#5B6459" stroke-width="1.3" stroke-linecap="round"><path d="M2.6 5 H7"/><path d="M2.6 8.2 H7"/><path d="M2.6 11.4 H7"/><path d="M2.6 14.6 H7"/><path d="M2.6 17.8 H7"/></g></svg>';
+// Trousse bleue avec crayons de couleur
+var TROUSSE_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6.5 10 L7.4 2.6 L8.3 10 Z" fill="#3FA34D"/><path d="M9.8 10 L10.7 1.8 L11.6 10 Z" fill="#E8B923"/><path d="M13 10 L13.9 2.2 L14.8 10 Z" fill="#D8453B"/><path d="M16.2 10 L17.1 3.2 L18 10 Z" fill="#E67E22"/><path d="M4 10 L10 8.6 L20 8.6 L21.5 10 L22 19.5 Q22 21 20.5 21 H4.5 Q3 21 3 19.5 Z" fill="#7B8FE0" stroke="#4A5DB0" stroke-width="1.1" stroke-linejoin="round"/><path d="M3.4 14 H21.6" stroke="#4A5DB0" stroke-width="1" stroke-dasharray="1.6 1.4"/><rect x="10.2" y="12.3" width="3.6" height="3" rx="1" fill="#4A5DB0"/></svg>';
 function renderClasseView(main){
   var students = activeStudents(state.currentClasse).slice().sort(function(a,b){
     return (a.prenom+a.nom).localeCompare(b.prenom+b.nom, "fr", {sensitivity:"base"});
@@ -1462,6 +1530,14 @@ function renderClasseView(main){
     if(sess){ html += '<button class="absent-btn'+(absent?" is-absent":"")+'" data-absent="'+s.id+'" title="Marquer absent(e) pour cette session">'+(absent?"✕":"○")+'</button>'; }
     html += '<div class="ring-wrap">'+ringSVG(sessCov.pct)+'<div class="ring-pct">'+conf+'%</div></div>';
     html += '<div class="name">'+escapeHtml(displayNames[s.id])+'</div>';
+    {
+      var cOubli = isFactSelectedThisSession(s.id, "materiel", "cahier_oublie");
+      var tCrans = trousseCrans(s.id), tOubli = tCrans>0;
+      html += '<div class="mat-row">'+
+        '<button type="button" class="mat-btn'+(cOubli?" oubli":"")+'" data-mat="'+s.id+'" data-fact="cahier_oublie" aria-pressed="'+cOubli+'" title="Cahier oublié"'+(absent?" disabled":"")+'><span class="mat-ico">'+CAHIER_SVG+'</span></button>'+
+        '<button type="button" class="mat-btn'+(tOubli?" oubli":"")+'" data-mat="'+s.id+'" data-fact="trousse_oubliee" aria-pressed="'+tOubli+'" title="Matériel oublié : un appui = −25 %, 3 appuis maximum, appui long pour tout annuler"'+(absent?" disabled":"")+'><span class="mat-ico">'+TROUSSE_SVG+'</span><span class="mat-badge"'+(tCrans>0?'':' style="display:none"')+'>'+tCrans+'</span></button>'+
+        '</div>';
+    }
     html += '</div>';
   });
   html += '</div>';
@@ -1472,12 +1548,50 @@ function renderClasseView(main){
   if(endBtn) endBtn.addEventListener("click", function(){ endSession(state.currentClasse); render(); });
   document.querySelectorAll("[data-card]").forEach(function(card){
     card.addEventListener("click", function(e){
-      if(e.target.closest("[data-profile]") || e.target.closest("[data-absent]")) return;
+      if(e.target.closest("[data-profile]") || e.target.closest("[data-absent]") || e.target.closest("[data-mat]")) return;
       openSheetCategories(card.getAttribute("data-card"));
     });
   });
   document.querySelectorAll("[data-profile]").forEach(function(btn){
     btn.addEventListener("click", function(e){ e.stopPropagation(); openProfile(btn.getAttribute("data-profile")); });
+  });
+  document.querySelectorAll("[data-mat]").forEach(function(btn){
+    var sid = btn.getAttribute("data-mat"), fact = btn.getAttribute("data-fact");
+    var longFired = false, pressTimer = null;
+    function refresh(on, n){
+      btn.classList.toggle("oubli", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      var bd = btn.querySelector(".mat-badge");
+      if(bd){ bd.textContent = n; bd.style.display = n>0 ? "" : "none"; }
+    }
+    if(fact==="trousse_oubliee"){
+      // Appui long (0,6 s) : annule tous les crans de la trousse
+      btn.addEventListener("pointerdown", function(){
+        longFired = false; clearTimeout(pressTimer);
+        pressTimer = setTimeout(function(){
+          longFired = true;
+          if(!activeSession(state.currentClasse)) return;
+          clearTrousse(sid); refresh(false, 0);
+          if(navigator.vibrate){ try{ navigator.vibrate(30); }catch(e){} }
+        }, 600);
+      });
+      ["pointerup","pointerleave","pointercancel"].forEach(function(ev){ btn.addEventListener(ev, function(){ clearTimeout(pressTimer); }); });
+      btn.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+    }
+    btn.addEventListener("click", function(e){
+      e.stopPropagation();
+      if(longFired){ longFired = false; return; } // l'appui long vient d'effacer : pas d'ajout
+      var hadSession = !!activeSession(state.currentClasse);
+      if(fact==="trousse_oubliee"){
+        var n = addTrousseCran(sid);
+        if(!hadSession){ render(); return; }
+        refresh(n>0, n);
+      } else {
+        var on = toggleObservation(sid, "materiel", fact);
+        if(!hadSession){ render(); return; } // la séance vient de démarrer : on réaffiche la barre de séance et le bouton absent
+        refresh(on, 0);
+      }
+    });
   });
   document.querySelectorAll("[data-absent]").forEach(function(btn){
     btn.addEventListener("click", function(e){
@@ -1789,6 +1903,7 @@ function renderSheet(){
       html += '</div>';
     }
     CATEGORIES.forEach(function(c){
+      if(c.implicit) return; // « Mon matériel » se saisit uniquement avec les deux icônes de la carte élève
       html += '<button class="cat-btn" data-cat="'+c.id+'">'+escapeHtml(c.label)+' <span>▶</span></button>';
     });
     body.innerHTML = html;
@@ -1874,7 +1989,7 @@ function renderProfile(){
   html += '</div></div>';
 
   // ---- 2. Statistiques de la période sélectionnée ----
-  html += '<div class="evo-wrap"><div class="evo-title">Statistiques — période sélectionnée '+info("reussite","Score de réussite","Moyenne des 5 scores d'axes (radar) sur la période choisie ci-dessus. Chaque fait observé porte un pourcentage (25/50/75/100) ; le score de réussite est la moyenne de tous les faits enregistrés sur la période, tous critères confondus.")+'</div>';
+  html += '<div class="evo-wrap"><div class="evo-title">Statistiques — période sélectionnée '+info("reussite","Score de réussite","Moyenne des scores d'axes (radar), hors « Mon matériel » sur la période choisie ci-dessus. Chaque fait observé porte un pourcentage (25/50/75/100) ; le score de réussite est la moyenne de tous les faits enregistrés sur la période, tous critères confondus. « Mon matériel » est à part : 100 % à chaque séance où l'élève est présent, moins 50 points si le cahier est oublié et 25 points si la trousse est oubliée ; il n'entre ni dans le score ni dans la confiance.")+'</div>';
   html += '<div class="profile-stats">';
   html += '<div class="stat"><div class="val">'+(success===null?"—":success+"%")+'</div><div class="lab">Score de réussite</div></div>';
   html += '</div>';
@@ -1988,7 +2103,7 @@ function criteriaGridHtml(){
   var rows = [
     ["1","Ponctualité","Pronote : retards","—",ORA],
     ["2","Absences (assiduité)","Pronote : absences","—",ORA],
-    ["3","Matériel","Pronote, feuille d'appel « oubli matériel »","—",ORA],
+    ["3","Matériel","Pronote, feuille d'appel « oubli matériel » ; ClasseVue : cahier et trousse oubliés","Mon matériel",BLUE],
     ["4","Travail à la maison","Pronote, feuille d'appel : « Travail non fait » et « Travail incomplet »","—",ORA],
     ["5","Leçons","Résultats de contrôles et MetaVue","—",GRN],
     ["6","Régularité des apprentissages","MetaVue","—",GRN],
@@ -2004,6 +2119,7 @@ function criteriaGridHtml(){
     ["Entrée dans le travail","N°10 – Travail en classe"],
     ["Face à une difficulté","N°8 – Autonomie dans le travail"],
     ["Gestion de l'attention","N°13 – Comportement au collège"],
+    ["Mon matériel","N°3 – Matériel"],
     ["Utilisation des ressources","N°8 – Autonomie dans le travail"],
     ["Finalisation du travail","N°10 – Travail en classe"],
     ["Tutorat et coopération","Moyenne exacte de N°11 – Entraide et N°12 – Coopération"],
@@ -2022,7 +2138,7 @@ function criteriaGridHtml(){
   h += '<div style="margin-top:8px;"><b>Bleu</b> : observé en classe par le professeur (ClasseVue) &nbsp; <b>Orange</b> : vie scolaire (Pronote) &nbsp; <b>Vert</b> : contrôles et regard de l\'élève (MetaVue)</div>';
   h += '<div style="margin-top:4px;font-size:12px;">Les critères sans objectif dans ClasseVue (« — ») restent suivis dans la fiche de l\'élève.</div>';
   h += '<div style="font-weight:700;font-size:14px;color:#1F3A5F;margin:16px 0 2px 0;">De l\'objectif de l\'élève aux faits observés</div>';
-  h += '<div style="margin-bottom:6px;">Les 7 objectifs de ClasseVue</div>';
+  h += '<div style="margin-bottom:6px;">Les 8 objectifs de ClasseVue</div>';
   h += '<div style="margin-bottom:8px;">L\'élève vise une note de 1 à 4 sur chaque critère. ClasseVue le reprend tel quel comme objectif, sans arrondi. Les faits observés en classe valent eux aussi 4, 3, 2 ou 1 ; au fil de l\'année, on compare l\'objectif et ce qui est observé.</div>';
   h += '<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table style="border-collapse:collapse;width:100%;min-width:0;">';
   h += '<tr><th '+th+'>Objectif dans ClasseVue</th><th '+th+'>Note visée reprise du critère</th></tr>';
@@ -2034,8 +2150,8 @@ function criteriaGridHtml(){
 }
 var INFO_TEXTS = {
   mozartgrid: criteriaGridHtml(),
-  radarconfig: "Choisis les catégories affichées comme axes sur le radar du profil et sur les profils imprimés. Toutes les catégories restent observables et comptent dans le score de réussite, quelles que soient les cases cochées ici — ce réglage ne change que l'affichage du graphique.",
-  reussite: "Moyenne des scores de toutes les catégories observables (radar) sur la période choisie dans le menu déroulant, que la catégorie soit affichée sur le radar ou non. Chaque fait observé porte un pourcentage (25/50/75/100) ; le score de réussite est la moyenne de tous les faits enregistrés sur la période, tous critères confondus.",
+  radarconfig: "Choisis les catégories affichées comme axes sur le radar du profil et sur les profils imprimés. Toutes les catégories restent observables, quelles que soient les cases cochées ici — ce réglage ne change que l'affichage du graphique. « Mon matériel » ne compte pas dans le score de réussite.",
+  reussite: "Moyenne des scores de toutes les catégories observables (radar) sur la période choisie dans le menu déroulant, que la catégorie soit affichée sur le radar ou non. Chaque fait observé porte un pourcentage (25/50/75/100) ; le score de réussite est la moyenne de tous les faits enregistrés sur la période, tous critères confondus. « Mon matériel » est à part : 100 % à chaque séance où l'élève est présent, moins 50 points si le cahier est oublié et 25 points si la trousse est oubliée ; il n'entre ni dans le score ni dans la confiance.",
   pronote: "Le fichier à importer doit être un export CSV réalisé directement par Pronote — à ne surtout pas créer ou modifier soi-même dans Excel, sous peine d'erreurs. Colonnes utilisées : Eleves, Né(s), Sexe (les autres colonnes du fichier sont ignorées, tu peux les laisser telles quelles). Le numéro de classe n'étant pas dans ce fichier, indique-le dans le champ ci-dessus avant chaque import — un fichier = une classe. Réimporter une classe met à jour la liste (ajout des nouveaux, passage en inactif de ceux qui sont partis) sans toucher aux autres élèves ni à leur historique.",
   backup: "Ce fichier contient tout : la liste de toutes tes classes et l'intégralité de l'historique des observations, ainsi que l'année scolaire et les dates de semestres configurées. Exporte-le régulièrement pour ne rien perdre. Réimporter une sauvegarde remplace entièrement les données actuelles — utile en cas d'erreur, mais irréversible. (Les données se sauvegardent aussi automatiquement sur cet appareil, dans ce navigateur — mais ouvrir le fichier sur un autre appareil ou après avoir vidé les données du navigateur ne les retrouvera pas : cette sauvegarde complète est ta seule copie transférable.) Ce fichier contient des données d'élèves : conserve-le dans l'espace documentaire de ton ENT ou envoie-le-toi par la messagerie de l'ENT, pas sur un cloud personnel.",
   exports: "Le navigateur enregistre chaque export dans son dossier de téléchargement habituel ; une sélection manuelle du dossier à chaque fois n'est malheureusement pas possible sur téléphone (limitation de Safari/Firefox mobile).",
